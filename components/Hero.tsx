@@ -4,8 +4,13 @@ import { motion } from "framer-motion";
 import Image from "next/image";
 import { useEffect } from "react";
 import { CheckoutButton } from "@/components/CheckoutButton";
+import { trackGoogleViewItem } from "@/lib/analytics/google-tags";
 import { trackViewContent } from "@/lib/analytics/meta-pixel";
-import { CATALOG, type CatalogItemId } from "@/lib/catalog/catalog";
+import {
+  CATALOG,
+  googleProductId,
+  type CatalogItemId,
+} from "@/lib/catalog/catalog";
 import { SITE } from "@/lib/copy/personas";
 import { GUARANTEE, SHIPPING } from "@/lib/copy/trust";
 import { ORDER_STATS, siteProofLabel } from "@/lib/reviews/reviews";
@@ -34,6 +39,11 @@ export function Hero({
     trackViewContent({
       contentIds: [item.metaContentId],
       contentName: item.title,
+      value: item.priceCents / 100,
+    });
+    trackGoogleViewItem({
+      itemId: googleProductId(item),
+      itemName: item.title,
       value: item.priceCents / 100,
     });
   }, [itemId]);

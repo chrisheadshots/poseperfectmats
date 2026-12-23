@@ -10,8 +10,19 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import {
+  captureAttributionFromWindow,
+  decorateCheckoutUrl,
+  getCrossDomainGlParam,
+  toShopifyCartAttributes,
+} from "@/lib/analytics/attribution";
+import { trackGoogleAddToCart } from "@/lib/analytics/google-tags";
 import { trackMetaEvent } from "@/lib/analytics/meta-pixel";
-import { CATALOG, type CatalogItemId } from "@/lib/catalog/catalog";
+import {
+  CATALOG,
+  googleProductId,
+  type CatalogItemId,
+} from "@/lib/catalog/catalog";
 import type { ShopifyCart } from "@/lib/shopify/cart";
 import type { CartApiResponse, CartGetResponse } from "./cart-types";
 
@@ -71,6 +82,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    captureAttributionFromWindow();
     void refresh();
   }, [refresh]);
 
@@ -85,12 +97,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setPending(true);
       setError(null);
       try {
+        const attribution = captureAttributionFromWindow();
+        const attributes = toShopifyCartAttributes(attribution);
         const body =
           "lines" in payload
-            ? { lines: payload.lines }
+            ? {
+                lines: payload.lines,
+                ...(attributes.length ? { attributes } : {}),
+              }
             : {
                 itemId: payload.itemId,
                 quantity: Math.max(1, payload.quantity ?? 1),
+                ...(attributes.length ? { attributes } : {}),
               };
 
         const res = await fetch("/api/cart/add", {
@@ -105,7 +123,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
         }
 
         if (data.mode === "fallback") {
-          window.location.href = data.checkoutUrl;
+          const gl = getCrossDomainGlParam();
+          window.location.href = decorateCheckoutUrl(data.checkoutUrl, {
+            attribution,
+            gl,
+          });
           return true;
         }
 
@@ -138,6 +160,19 @@ export function CartProvider({ children }: { children: ReactNode }) {
           value,
           currency: "USD",
           num_items: lines.reduce((sum, line) => sum + line.quantity, 0),
+        });
+        trackGoogleAddToCart({
+          value,
+          items: lines.map((line) => {
+            const item = CATALOG[line.itemId];
+            return {
+              item_id: googleProductId(item),
+              item_name: item.title,
+              item_variant: item.shortTitle,
+              price: item.priceCents / 100,
+              quantity: line.quantity,
+            };
+          }),
         });
         return true;
       } catch (err) {
@@ -184,16 +219,30 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setPending(true);
     setError(null);
     try {
-      const res = await fetch("/api/cart/checkout", { method: "POST" });
+      const attribution = captureAttributionFromWindow();
+      const gl = getCrossDomainGlParam();
+      const attributes = toShopifyCartAttributes(attribution);
+      const res = await fetch("/api/cart/checkout", {
+        method: "POST",
+        ...(attributes.length
+          ? {
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ attributes }),
+            }
+          : {}),
+      });
       const data = await readJson<CartApiResponse>(res);
       if (!data.ok) {
         setError(data.error);
         return;
       }
 
-      // Shopify's native Meta integration owns InitiateCheckout at checkout load.
-      // Sending it here as well would count the same checkout twice.
-      window.location.href = data.checkoutUrl;
+      // Shopify's native Meta & Google integrations own InitiateCheckout / begin_checkout
+      // at checkout load. Sending them here too would double-count the same checkout.
+      window.location.href = decorateCheckoutUrl(data.checkoutUrl, {
+        attribution,
+        gl,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Checkout failed");
     } finally {

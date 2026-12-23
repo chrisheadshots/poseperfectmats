@@ -54,8 +54,23 @@ const CART_FRAGMENT = `#graphql
 
 const CART_CREATE = `#graphql
   ${CART_FRAGMENT}
-  mutation CartCreate($lines: [CartLineInput!]) {
-    cartCreate(input: { lines: $lines }) {
+  mutation CartCreate($lines: [CartLineInput!], $attributes: [AttributeInput!]) {
+    cartCreate(input: { lines: $lines, attributes: $attributes }) {
+      cart {
+        ...CartFields
+      }
+      userErrors {
+        field
+        message
+      }
+    }
+  }
+`;
+
+const CART_ATTRIBUTES_UPDATE = `#graphql
+  ${CART_FRAGMENT}
+  mutation CartAttributesUpdate($cartId: ID!, $attributes: [AttributeInput!]!) {
+    cartAttributesUpdate(cartId: $cartId, attributes: $attributes) {
       cart {
         ...CartFields
       }
@@ -126,6 +141,11 @@ export type CartLineInput = {
   quantity: number;
 };
 
+export type CartAttributeInput = {
+  key: string;
+  value: string;
+};
+
 export type Money = {
   amount: string;
   currencyCode: string;
@@ -171,13 +191,33 @@ function assertNoUserErrors(errors: UserErrors | undefined) {
   }
 }
 
-export async function createCart(lines: CartLineInput[]): Promise<ShopifyCart> {
+export async function createCart(
+  lines: CartLineInput[],
+  attributes?: CartAttributeInput[],
+): Promise<ShopifyCart> {
   const data = await storefrontFetch<{
     cartCreate: { cart: ShopifyCart | null; userErrors: UserErrors };
-  }>(CART_CREATE, { lines });
+  }>(CART_CREATE, {
+    lines,
+    ...(attributes?.length ? { attributes } : {}),
+  });
   assertNoUserErrors(data.cartCreate.userErrors);
   if (!data.cartCreate.cart) throw new Error("Failed to create cart");
   return data.cartCreate.cart;
+}
+
+export async function updateCartAttributes(
+  cartId: string,
+  attributes: CartAttributeInput[],
+): Promise<ShopifyCart> {
+  const data = await storefrontFetch<{
+    cartAttributesUpdate: { cart: ShopifyCart | null; userErrors: UserErrors };
+  }>(CART_ATTRIBUTES_UPDATE, { cartId, attributes });
+  assertNoUserErrors(data.cartAttributesUpdate.userErrors);
+  if (!data.cartAttributesUpdate.cart) {
+    throw new Error("Failed to update cart attributes");
+  }
+  return data.cartAttributesUpdate.cart;
 }
 
 export async function addCartLines(
@@ -226,15 +266,24 @@ export async function getCart(cartId: string): Promise<ShopifyCart | null> {
 export async function ensureCartWithLines(
   cartId: string | undefined,
   lines: CartLineInput[],
+  attributes?: CartAttributeInput[],
 ): Promise<ShopifyCart> {
   if (!cartId) {
-    return createCart(lines);
+    return createCart(lines, attributes);
   }
   try {
     const existing = await getCart(cartId);
-    if (!existing) return createCart(lines);
-    return addCartLines(cartId, lines);
+    if (!existing) return createCart(lines, attributes);
+    const updated = await addCartLines(cartId, lines);
+    if (attributes?.length) {
+      try {
+        return await updateCartAttributes(cartId, attributes);
+      } catch {
+        return updated;
+      }
+    }
+    return updated;
   } catch {
-    return createCart(lines);
+    return createCart(lines, attributes);
   }
 }

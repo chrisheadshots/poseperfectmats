@@ -4,8 +4,9 @@ import { AnimatePresence, motion } from "framer-motion";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { useCart } from "@/components/cart/CartProvider";
+import { trackGoogleViewItem } from "@/lib/analytics/google-tags";
 import { trackViewContent } from "@/lib/analytics/meta-pixel";
-import { CATALOG, formatMoney } from "@/lib/catalog/catalog";
+import { CATALOG, formatMoney, googleProductId } from "@/lib/catalog/catalog";
 import { SITE } from "@/lib/copy/personas";
 import { GUARANTEE, SHIPPING } from "@/lib/copy/trust";
 import { LOOX_VIDEOS } from "@/lib/reviews/loox-media";
@@ -119,6 +120,11 @@ export function HeroDemo() {
     trackViewContent({
       contentIds: [BRANDED.metaContentId],
       contentName: BRANDED.title,
+      value: BRANDED.priceCents / 100,
+    });
+    trackGoogleViewItem({
+      itemId: googleProductId(BRANDED),
+      itemName: BRANDED.title,
       value: BRANDED.priceCents / 100,
     });
   }, []);
