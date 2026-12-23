@@ -15,6 +15,8 @@ export type CatalogItem = {
   title: string;
   shortTitle: string;
   handle: string;
+  /** Shopify product ID, matching Google Shopping / Ads ecomm_prodid format. */
+  shopifyProductId: string;
   /** Shopify variant ID, matching the connected Meta catalog Content ID. */
   metaContentId: string;
   priceCents: number;
@@ -41,6 +43,7 @@ export type VolumeTier = {
 export const CATALOG: Record<CatalogItemId, CatalogItem> = {
   "standard-unbranded": {
     id: "standard-unbranded",
+    shopifyProductId: "11414126002494",
     metaContentId: "53217455931710",
     kind: "mat",
     title: "PosePerfect Mat™ - Standard (Unbranded)",
@@ -56,6 +59,7 @@ export const CATALOG: Record<CatalogItemId, CatalogItem> = {
   },
   "standard-branded": {
     id: "standard-branded",
+    shopifyProductId: "11414127214910",
     metaContentId: "53217456259390",
     kind: "mat",
     title: "PosePerfect Mat™ - Standard (Branded)",
@@ -71,6 +75,7 @@ export const CATALOG: Record<CatalogItemId, CatalogItem> = {
   },
   "junior-unbranded": {
     id: "junior-unbranded",
+    shopifyProductId: "11574681829694",
     metaContentId: "53217455735102",
     kind: "mat",
     title: "PosePerfect Mat™ Junior (Unbranded)",
@@ -85,6 +90,7 @@ export const CATALOG: Record<CatalogItemId, CatalogItem> = {
   },
   "posing-guide": {
     id: "posing-guide",
+    shopifyProductId: "11984107569470",
     metaContentId: "52076244205886",
     kind: "digital",
     title: "Advanced Posing Guide (Ebook)",
@@ -99,6 +105,7 @@ export const CATALOG: Record<CatalogItemId, CatalogItem> = {
   },
   "family-volume-pack": {
     id: "family-volume-pack",
+    shopifyProductId: "12512177127742",
     metaContentId: "53864087028030",
     kind: "bundle",
     title: "Family & Volume Pack - Standard + Junior",
@@ -114,6 +121,7 @@ export const CATALOG: Record<CatalogItemId, CatalogItem> = {
   },
   "mat-guide-bundle": {
     id: "mat-guide-bundle",
+    shopifyProductId: "11985020158270",
     metaContentId: "54480701063486",
     kind: "bundle",
     title: "PosePerfect Mat™ + Advanced Posing Guide",
@@ -128,6 +136,7 @@ export const CATALOG: Record<CatalogItemId, CatalogItem> = {
   },
   "video-edition": {
     id: "video-edition",
+    shopifyProductId: "11987477758270",
     metaContentId: "53217457668414",
     kind: "mat",
     title: "PosePerfect Mat™ Video Edition (Unbranded)",
@@ -208,6 +217,10 @@ export function volumeEstimate(itemId: CatalogItemId, qty: number) {
     savings,
     total: subtotal - savings,
   };
+}
+
+export function googleProductId(item: CatalogItem): string {
+  return `shopify_US_${item.shopifyProductId}_${item.metaContentId}`;
 }
 
 export function shopifyProductUrl(handle: string): string {

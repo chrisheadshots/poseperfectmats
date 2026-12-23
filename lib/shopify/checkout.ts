@@ -9,7 +9,9 @@ import {
   ensureCartWithLines,
   getCart,
   removeCartLines,
+  updateCartAttributes,
   updateCartLines,
+  type CartAttributeInput,
   type ShopifyCart,
 } from "@/lib/shopify/cart";
 import { getPrimaryVariantId } from "@/lib/shopify/products";
@@ -86,6 +88,7 @@ function fallbackResult(itemId: CatalogItemId, message: string): CartActionResul
 
 export async function addItemsToCart(
   lines: AddLineRequest[],
+  attributes?: CartAttributeInput[],
 ): Promise<CartActionResult> {
   if (!lines.length) {
     return { ok: false, error: "No items provided" };
@@ -101,7 +104,11 @@ export async function addItemsToCart(
   try {
     const existingId = await readCartId();
     const merchandiseLines = await resolveVariantIds(lines);
-    const cart = await ensureCartWithLines(existingId, merchandiseLines);
+    const cart = await ensureCartWithLines(
+      existingId,
+      merchandiseLines,
+      attributes,
+    );
     await setCartCookie(cart.id);
     return {
       ok: true,
@@ -171,7 +178,9 @@ export async function removeCartLineIds(
   return updateCartLineQuantities(lineIds.map((id) => ({ id, quantity: 0 })));
 }
 
-export async function getCheckoutUrlFromCart(): Promise<CartActionResult> {
+export async function getCheckoutUrlFromCart(
+  attributes?: CartAttributeInput[],
+): Promise<CartActionResult> {
   if (!isShopifyConfigured()) {
     return {
       ok: false,
@@ -183,9 +192,16 @@ export async function getCheckoutUrlFromCart(): Promise<CartActionResult> {
   if (!cartId) return { ok: false, error: "Your cart is empty" };
 
   try {
-    const cart = await getCart(cartId);
+    let cart = await getCart(cartId);
     if (!cart || cart.totalQuantity < 1) {
       return { ok: false, error: "Your cart is empty" };
+    }
+    if (attributes?.length) {
+      try {
+        cart = await updateCartAttributes(cartId, attributes);
+      } catch {
+        // Never block checkout redirect if attribute syncing fails.
+      }
     }
     return {
       ok: true,

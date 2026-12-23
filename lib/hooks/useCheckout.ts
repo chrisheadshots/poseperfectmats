@@ -5,8 +5,19 @@
  * Kept so older call sites can still jump straight to Shopify checkout URL.
  */
 import { useCallback, useRef, useState } from "react";
+import {
+  captureAttributionFromWindow,
+  decorateCheckoutUrl,
+  getCrossDomainGlParam,
+  toShopifyCartAttributes,
+} from "@/lib/analytics/attribution";
+import { trackGoogleAddToCart } from "@/lib/analytics/google-tags";
 import { trackMetaEvent } from "@/lib/analytics/meta-pixel";
-import { CATALOG, type CatalogItemId } from "@/lib/catalog/catalog";
+import {
+  CATALOG,
+  googleProductId,
+  type CatalogItemId,
+} from "@/lib/catalog/catalog";
 
 type AddPayload =
   | { itemId: CatalogItemId; quantity?: number }
@@ -32,10 +43,24 @@ export function useCheckout() {
     setPending(true);
     setError(null);
     try {
+      const attribution = captureAttributionFromWindow();
+      const gl = getCrossDomainGlParam();
+      const attributes = toShopifyCartAttributes(attribution);
+      const body =
+        "lines" in payload
+          ? {
+              lines: payload.lines,
+              ...(attributes.length ? { attributes } : {}),
+            }
+          : {
+              itemId: payload.itemId,
+              quantity: payload.quantity,
+              ...(attributes.length ? { attributes } : {}),
+            };
       const res = await fetch("/api/cart/add", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(body),
       });
       const data = (await res.json()) as CartResponse;
       if (!data.ok) {
@@ -44,7 +69,10 @@ export function useCheckout() {
       }
 
       if (data.mode === "fallback") {
-        window.location.href = data.checkoutUrl;
+        window.location.href = decorateCheckoutUrl(data.checkoutUrl, {
+          attribution,
+          gl,
+        });
         return;
       }
 
@@ -63,7 +91,23 @@ export function useCheckout() {
         currency: "USD",
         num_items: lines.reduce((sum, line) => sum + line.quantity, 0),
       });
-      window.location.href = data.checkoutUrl;
+      trackGoogleAddToCart({
+        value,
+        items: lines.map((line) => {
+          const item = CATALOG[line.itemId];
+          return {
+            item_id: googleProductId(item),
+            item_name: item.title,
+            item_variant: item.shortTitle,
+            price: item.priceCents / 100,
+            quantity: line.quantity,
+          };
+        }),
+      });
+      window.location.href = decorateCheckoutUrl(data.checkoutUrl, {
+        attribution,
+        gl,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Checkout failed");
     } finally {
